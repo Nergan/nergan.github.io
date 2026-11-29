@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>nargan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<p>Открываю зеркало…</p>
+<script>
+if ("serviceWorker" in navigator) {
+  var boots = Number(sessionStorage.getItem("nargan-boot") || "0");
+  if (boots > 2) {
+    document.body.textContent = "Зеркало не перехватило загрузку. Обновите страницу ещё раз.";
+  } else {
+    sessionStorage.setItem("nargan-boot", String(boots + 1));
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
+      return navigator.serviceWorker.ready;
+    }).then(function () {
+      if (navigator.serviceWorker.controller) {
+        sessionStorage.removeItem("nargan-boot");
+        location.replace(location.pathname + location.search + location.hash);
+      } else {
+        location.reload();
+      }
+    });
+  }
+}
+</script>
+</body>
+</html>
