@@ -24,22 +24,43 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(proxy(event.request, url));
 });
 
-async function proxy(request, url) {
-  const headers = new Headers(request.headers);
-  headers.delete("host");
-  const init = {
-    method: request.method,
-    headers,
-    redirect: "follow",
-    credentials: "include",
-  };
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = await request.arrayBuffer();
+function outgoingHeaders(request) {
+  const headers = new Headers();
+  for (const name of ["accept", "accept-language"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
   }
+  return headers;
+}
+
+async function upstreamFetch(request, target) {
+  const attempts = [
+    { headers: outgoingHeaders(request), credentials: "include" },
+    { credentials: "omit" },
+  ];
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      const init = {
+        method: request.method,
+        redirect: "follow",
+        credentials: attempt.credentials,
+      };
+      if (attempt.headers) init.headers = attempt.headers;
+      if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.arrayBuffer();
+      return await fetch(target, init);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+async function proxy(request, url) {
   const target = UPSTREAM + url.pathname + url.search;
   let upstream;
   try {
-    upstream = await fetch(target, init);
+    upstream = await upstreamFetch(request, target);
   } catch (error) {
     const last = url.pathname.split("/").pop() || "";
     if ((request.mode === "navigate" || request.destination === "document") && !url.pathname.endsWith("/") && !last.includes(".")) {
@@ -55,6 +76,7 @@ async function proxy(request, url) {
   }
   const navigation = request.mode === "navigate" || request.destination === "document";
   if (navigation && finalUrl && finalUrl.origin === new URL(UPSTREAM).origin && canonical(finalUrl) !== canonical(url)) {
+    if (upstream.body) await upstream.body.cancel().catch(() => {});
     return Response.redirect(self.location.origin + canonical(finalUrl), 307);
   }
   const out = new Headers(upstream.headers);
