@@ -66,7 +66,10 @@ async function proxy(request, url) {
     if ((request.mode === "navigate" || request.destination === "document") && !url.pathname.endsWith("/") && !last.includes(".")) {
       return Response.redirect(self.location.origin + url.pathname + "/" + url.search, 307);
     }
-    return new Response("The mirror could not reach the site.", { status: 502 });
+    return new Response(`<!doctype html><meta charset="utf-8"><title>nargan</title><p>Открываю зеркало…</p><script>if(!sessionStorage.getItem("nargan-net")){sessionStorage.setItem("nargan-net","1");location.reload()}else{sessionStorage.removeItem("nargan-net");document.body.textContent="Зеркало не смогло связаться с сайтом."}</script>`, {
+      status: 502,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
   }
   let finalUrl = null;
   try {
