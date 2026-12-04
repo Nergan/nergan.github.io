@@ -26,7 +26,7 @@ self.addEventListener("fetch", (event) => {
 
 function outgoingHeaders(request) {
   const headers = new Headers();
-  for (const name of ["accept", "accept-language"]) {
+  for (const name of ["accept", "accept-language", "content-type"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -34,9 +34,11 @@ function outgoingHeaders(request) {
 }
 
 async function upstreamFetch(request, target) {
+  const headers = outgoingHeaders(request);
+  const body = request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
   const attempts = [
-    { headers: outgoingHeaders(request), credentials: "include" },
-    { credentials: "omit" },
+    { headers: headers, credentials: "include" },
+    { headers: headers, credentials: "omit" },
   ];
   let lastError = null;
   for (const attempt of attempts) {
@@ -45,9 +47,9 @@ async function upstreamFetch(request, target) {
         method: request.method,
         redirect: "follow",
         credentials: attempt.credentials,
+        headers: attempt.headers,
       };
-      if (attempt.headers) init.headers = attempt.headers;
-      if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.arrayBuffer();
+      if (body) init.body = body;
       return await fetch(target, init);
     } catch (error) {
       lastError = error;
