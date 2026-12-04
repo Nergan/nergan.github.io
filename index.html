@@ -9,22 +9,27 @@
 <p>Открываю зеркало…</p>
 <script>
 if ("serviceWorker" in navigator) {
-  var boots = Number(sessionStorage.getItem("nargan-boot") || "0");
-  if (boots > 2) {
-    document.body.textContent = "Зеркало не перехватило загрузку. Обновите страницу ещё раз.";
-  } else {
-    sessionStorage.setItem("nargan-boot", String(boots + 1));
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
-      return navigator.serviceWorker.ready;
-    }).then(function () {
-      if (navigator.serviceWorker.controller) {
-        sessionStorage.removeItem("nargan-boot");
-        location.replace(location.pathname + location.search + location.hash);
-      } else {
-        location.reload();
-      }
-    });
-  }
+  sessionStorage.removeItem("nargan-boot");
+  var key = "nargan-retry:" + location.pathname + location.search;
+  var stamp = Number(sessionStorage.getItem(key) || "0");
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
+    return navigator.serviceWorker.ready;
+  }).then(function () {
+    if (stamp && Date.now() - stamp < 4000) {
+      sessionStorage.removeItem(key);
+      document.body.textContent = "Зеркало не смогло открыть эту страницу.";
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Попробовать снова";
+      button.onclick = function () { location.reload(); };
+      document.body.appendChild(button);
+      return;
+    }
+    sessionStorage.setItem(key, String(Date.now()));
+    location.reload();
+  }).catch(function () {
+    document.body.textContent = "Зеркало не смогло открыть эту страницу.";
+  });
 }
 </script>
 </body>

@@ -13,8 +13,8 @@ function rewrite(text) {
   return text.replaceAll(UPSTREAM, self.location.origin).replaceAll(escaped, self.location.origin.replaceAll("/", "\\/"));
 }
 
-function samePath(left, right) {
-  return left.pathname.replace(/\/+$/, "") === right.pathname.replace(/\/+$/, "") && left.search === right.search;
+function canonical(url) {
+  return url.pathname + url.search;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -31,7 +31,7 @@ async function proxy(request, url) {
     method: request.method,
     headers,
     redirect: "follow",
-    credentials: "omit",
+    credentials: "include",
   };
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.arrayBuffer();
@@ -54,18 +54,17 @@ async function proxy(request, url) {
     finalUrl = null;
   }
   const navigation = request.mode === "navigate" || request.destination === "document";
-  if (navigation && finalUrl && finalUrl.origin === new URL(UPSTREAM).origin && !samePath(finalUrl, url)) {
-    return Response.redirect(self.location.origin + finalUrl.pathname + finalUrl.search, 307);
+  if (navigation && finalUrl && finalUrl.origin === new URL(UPSTREAM).origin && canonical(finalUrl) !== canonical(url)) {
+    return Response.redirect(self.location.origin + canonical(finalUrl), 307);
   }
   const out = new Headers(upstream.headers);
-  out.delete("content-security-policy");
-  out.delete("x-frame-options");
+  ["content-security-policy", "x-frame-options", "content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"].forEach((name) => {
+    out.delete(name);
+  });
   out.set("x-nargan-mirror", "static");
   const type = out.get("content-type") || "";
   if (type.includes("text/html") || type.includes("javascript") || type.includes("application/json") || type.includes("text/css")) {
     const text = rewrite(await upstream.text());
-    out.delete("content-length");
-    out.delete("content-encoding");
     return new Response(text, { status: upstream.status, statusText: upstream.statusText, headers: out });
   }
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
